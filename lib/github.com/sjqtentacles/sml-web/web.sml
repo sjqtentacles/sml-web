@@ -39,17 +39,14 @@ struct
   (* Decode the message framing: Http.parseRequest leaves the bytes after the
      head as they are. A decoded chunked body no longer matches its
      Transfer-Encoding, so that header is rewritten (RFC 9112 7.1.3) and a
-     handler that decodes again gets the same body. NONE on bad framing; the
-     header values are checked here because Http.decodeBody is lax about them
-     (it even raises Subscript for a negative Content-Length). *)
+     handler that decodes again gets the same body. NONE on bad framing. *)
   fun decodeFraming ({ method, target, version, headers, body } : request) =
     let
       val te = "Transfer-Encoding" and cl = "Content-Length"
       fun request (headers, body) =
         { method = method, target = target, version = version
         , headers = headers, body = body }
-      (* a chunk size beyond the default int raises Overflow in sml-http *)
-      fun decode headers = Http.decodeBody headers body handle Overflow => NONE
+      fun decode headers = Http.decodeBody headers body
       fun mentionsChunked c = String.isSubstring "chunked" (String.map Char.toLower c)
     in
       case (List.rev (elements headers te), elements headers cl) of

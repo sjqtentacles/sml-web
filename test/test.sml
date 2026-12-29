@@ -54,6 +54,27 @@ struct
       val () = checkInt "unknown -> 404" (404, #status (req "GET" "/nope" []))
       val () = checkInt "wrong method -> 404" (404, #status (req "DELETE" "/" []))
 
+      (* ---- header injection through a decoded parameter ---- *)
+      val () = section "response head injection"
+      val goApp =
+        Web.make
+          { middleware = [ Middleware.addHeader "X-Powered-By" "sml-web" ]
+          , routes = [ Router.get "/go/:to" (fn _ => fn params =>
+              case params of
+                  (_, to) :: _ => Http.redirect ("/u/" ^ to)
+                | [] => Http.text 500 "no parameter") ]
+          , notFound = fn _ => Http.text 404 "not found" }
+      fun wire target =
+        Http.serializeResponseChecked (valOf (Web.runString goApp (rawReq "GET" target [])))
+      val () = checkBool "CR LF from a parameter is not serialized"
+        (true, wire "/go/x%0d%0aSet-Cookie:%20a=b" = NONE)
+      val () = checkBool "nor a bare LF" (true, wire "/go/x%0aSet-Cookie:%20a=b" = NONE)
+      val () = checkBool "nor a bare CR" (true, wire "/go/x%0dSet-Cookie:%20a=b" = NONE)
+      val () = checkBool "a harmless escape is serialized"
+        (true, case wire "/go/a%20b" of
+                   SOME s => String.isSubstring "\r\nLocation: /u/a b\r\n" s
+                 | NONE => false)
+
       (* ---- middleware applied through the app ---- *)
       val () = section "middleware"
       val r = req "GET" "/" []

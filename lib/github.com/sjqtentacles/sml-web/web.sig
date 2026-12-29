@@ -23,7 +23,11 @@ sig
     , notFound : request -> response }
     -> app
 
-  (* Run a parsed request through the app. *)
+  (* Run a parsed request through the app. Route parameters reach a handler
+     percent-decoded, so they may hold CR and LF, and the headers of the response
+     are what the handler made of them. Write a response with
+     Http.serializeResponseChecked, which gives NONE when its head holds a line
+     break; Http.serializeResponse would send it as extra header lines. *)
   val run : app -> request -> response
 
   (* Convenience: parse a raw HTTP request string and run it; NONE if the
