@@ -27,10 +27,15 @@ sig
   val run : app -> request -> response
 
   (* Convenience: parse a raw HTTP request string and run it; NONE if the
-     request is malformed. *)
+     request is malformed. The handler gets the decoded body: chunked framing
+     is removed (Transfer-Encoding is dropped and Content-Length set) and the
+     body is cut to Content-Length. Bad chunks, or fewer bytes than
+     Content-Length, give NONE. `run` leaves the body as it is. *)
   val runString : app -> string -> response option
 
-  (* Negotiation helpers reading the request's Accept* headers. *)
+  (* Negotiation helpers reading the request's Accept* headers. Repeated
+     header lines are combined. An Accept-Encoding that is present but empty
+     allows only "identity". *)
   val negotiateMedia    : request -> string list -> string option
   val negotiateLanguage : request -> string list -> string option
   val negotiateEncoding  : request -> string list -> string option

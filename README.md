@@ -34,7 +34,7 @@ val make : { middleware : Middleware.middleware list   (* outermost first *)
            , notFound : Http.request -> Http.response } -> app
 
 val run        : app -> Http.request -> Http.response
-val runString  : app -> string -> Http.response option   (* parse + run *)
+val runString  : app -> string -> Http.response option   (* parse + decode body + run *)
 
 val negotiateMedia    : Http.request -> string list -> string option
 val negotiateLanguage : Http.request -> string list -> string option
@@ -73,7 +73,7 @@ make test-poly   # Poly/ML
 make all-tests   # both
 ```
 
-**23 deterministic checks**, identical under MLton and Poly/ML.
+**42 deterministic checks**, identical under MLton and Poly/ML.
 
 > JSON integers (`Json.JInt`) carry an arbitrary-precision `IntInf.int`, so a
 > value past 2^31 (a 64-bit id, a millisecond timestamp) flows through the

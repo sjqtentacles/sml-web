@@ -88,6 +88,78 @@ struct
       val () = checkBool "media wildcard fallback when no Accept"
         (true, Web.negotiateMedia noAcceptReq ["text/html"] = SOME "text/html")
 
+      (* repeated lines of one field are a single list *)
+      fun parsed headers = valOf (Http.parseRequest (rawReq "GET" "/" headers))
+      fun pick NONE = "none" | pick (SOME s) = s
+      val () = checkString "second Accept line counts"
+        ("application/json",
+         pick (Web.negotiateMedia
+                 (parsed [("Accept", "text/html;q=0.1"), ("Accept", "application/json")])
+                 ["text/html", "application/json"]))
+      val () = checkString "second Accept-Language line counts"
+        ("fr",
+         pick (Web.negotiateLanguage
+                 (parsed [("Accept-Language", "en;q=0.1"), ("Accept-Language", "fr")])
+                 ["en", "fr"]))
+      val () = checkString "second Accept-Encoding line counts"
+        ("gzip",
+         pick (Web.negotiateEncoding
+                 (parsed [("Accept-Encoding", "br"), ("Accept-Encoding", "gzip")])
+                 ["gzip", "identity"]))
+      val () = checkString "blank Accept lines are no preference"
+        ("text/html",
+         pick (Web.negotiateMedia (parsed [("Accept", ""), ("Accept", "")])
+                 ["text/html", "application/json"]))
+
+      (* an empty Accept-Encoding asks for no coding; an absent one accepts any *)
+      fun coding headers offers = pick (Web.negotiateEncoding (parsed headers) offers)
+      val () = checkString "empty Accept-Encoding picks identity"
+        ("identity", coding [("Accept-Encoding", "")] ["gzip", "identity"])
+      val () = checkString "empty Accept-Encoding without an identity offer"
+        ("none", coding [("Accept-Encoding", "")] ["gzip"])
+      val () = checkString "absent Accept-Encoding picks the first offer"
+        ("gzip", coding [] ["gzip", "identity"])
+
+      (* ---- message framing ---- *)
+      val () = section "request body"
+      val echoApp =
+        Web.make
+          { middleware = []
+          , routes =
+              [ Router.post "/echo" (fn rq => fn _ => Http.text 200 (#body rq))
+              , Router.post "/limited" (fn rq => fn _ =>
+                  Middleware.limitBody 5 (fn r => Http.text 200 (#body r)) rq)
+              , Router.post "/framing" (fn rq => fn _ => Http.text 200
+                  (pick (Headers.get (#headers rq) "Transfer-Encoding") ^ "/"
+                   ^ pick (Headers.get (#headers rq) "Content-Length") ^ "/"
+                   ^ pick (Http.decodeBody (#headers rq) (#body rq)))) ]
+          , notFound = fn _ => Http.text 404 "nf" }
+      fun post target headers body =
+        (case Web.runString echoApp (rawReq "POST" target headers ^ body) of
+             NONE => "NONE" | SOME res => #body res)
+        handle _ => "raised"
+      val chunked = [("Transfer-Encoding", "chunked")]
+      val hello = "5\r\nhello\r\n0\r\n\r\n"
+      val () = checkString "chunked body is decoded" ("hello", post "/echo" chunked hello)
+      val () = checkString "limitBody counts decoded bytes" ("hello", post "/limited" chunked hello)
+      val () = checkString "headers match the decoded body"
+        ("none/5/hello", post "/framing" chunked hello)
+      val () = checkString "other transfer codings stay listed"
+        ("gzip/5/hello", post "/framing" [("Transfer-Encoding", "gzip, chunked")] hello)
+      val () = checkString "chunked on a second header line"
+        ("hello", post "/echo" (("Transfer-Encoding", "gzip") :: chunked) hello)
+      val () = checkString "truncated chunk -> NONE" ("NONE", post "/echo" chunked "5\r\nhel")
+      val () = checkString "chunk size past 32 bits -> NONE"
+        ("NONE", post "/echo" chunked "FFFFFFFF\r\nhel\r\n0\r\n\r\n")
+      val () = checkString "chunk size past 64 bits -> NONE"
+        ("NONE", post "/echo" chunked "FFFFFFFFFFFFFFFFFF\r\nhel\r\n0\r\n\r\n")
+      val () = checkString "exact Content-Length" ("hello", post "/echo" [("Content-Length", "5")] "hello")
+      val () = checkString "bytes past Content-Length are cut"
+        ("hel", post "/echo" [("Content-Length", "3")] "hello")
+      val () = checkString "body shorter than Content-Length -> NONE"
+        ("NONE", post "/echo" [("Content-Length", "6")] "hello")
+      val () = checkString "no framing header: body as is" ("hello", post "/echo" [] "hello")
+
       (* ---- error handling through stack ---- *)
       val () = section "errors"
       val boomApp =
