@@ -73,7 +73,7 @@ make test-poly   # Poly/ML
 make all-tests   # both
 ```
 
-**42 deterministic checks**, identical under MLton and Poly/ML.
+**58 deterministic checks**, identical under MLton and Poly/ML.
 
 > JSON integers (`Json.JInt`) carry an arbitrary-precision `IntInf.int`, so a
 > value past 2^31 (a 64-bit id, a millisecond timestamp) flows through the

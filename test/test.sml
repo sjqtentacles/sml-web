@@ -158,6 +158,26 @@ struct
         ("hel", post "/echo" [("Content-Length", "3")] "hello")
       val () = checkString "body shorter than Content-Length -> NONE"
         ("NONE", post "/echo" [("Content-Length", "6")] "hello")
+      val () = List.app
+        (fn v => checkString ("Content-Length '" ^ v ^ "' -> NONE")
+                   ("NONE", post "/echo" [("Content-Length", v)] "hello"))
+        ["-3", "~3", "+5", "5abc", "0x5", "", "5, 3", "99999999999999999999"]
+      val () = checkString "Content-Length lines that differ -> NONE"
+        ("NONE", post "/echo" [("Content-Length", "5"), ("Content-Length", "3")] "hello")
+      val () = checkString "Content-Length lines that agree"
+        ("none/3/hel", post "/framing" [("Content-Length", "3"), ("Content-Length", "3")] "hello")
+      val () = checkString "chunked before another coding -> NONE"
+        ("NONE", post "/echo" [("Transfer-Encoding", "chunked, gzip")] hello)
+      val () = checkString "chunked twice -> NONE"
+        ("NONE", post "/echo" [("Transfer-Encoding", "chunked, chunked")] hello)
+      val () = checkString "chunked with a parameter -> NONE"
+        ("NONE", post "/echo" [("Transfer-Encoding", "chunked;x")] hello)
+      val () = checkString "empty list elements are skipped"
+        ("none/5/hello", post "/framing" [("Transfer-Encoding", "chunked, ")] hello)
+      val () = checkString "chunked overrides Content-Length"
+        ("none/5/hello", post "/framing" (("Content-Length", "3") :: chunked) hello)
+      val () = checkString "a coding other than chunked: body as is"
+        ("hello", post "/echo" [("Transfer-Encoding", "gzip")] "hello")
       val () = checkString "no framing header: body as is" ("hello", post "/echo" [] "hello")
 
       (* ---- error handling through stack ---- *)
