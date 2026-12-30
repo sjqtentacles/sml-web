@@ -34,7 +34,7 @@ val make : { middleware : Middleware.middleware list   (* outermost first *)
            , notFound : Http.request -> Http.response } -> app
 
 val run        : app -> Http.request -> Http.response
-val runString  : app -> string -> Http.response option   (* parse + run *)
+val runString  : app -> string -> Http.response option   (* parse + decode body + run *)
 
 val negotiateMedia    : Http.request -> string list -> string option
 val negotiateLanguage : Http.request -> string list -> string option
@@ -58,6 +58,12 @@ val app =
 val SOME res = Web.runString app "GET /greet/alice HTTP/1.1\r\n\r\n"
 ```
 
+To put a response on the wire, use `Http.serializeResponseChecked`, not
+`Http.serializeResponse`. Route parameters are percent-decoded, so a handler that
+copies one into a header (`Location`, say) can be given `%0d%0aSet-Cookie:...`;
+the checked serializer returns `NONE` for a head with a line break in it, and the
+caller should answer `500`.
+
 Run the bundled end-to-end example (routing + middleware + HTML rendering over
 hand-built requests):
 
@@ -73,7 +79,7 @@ make test-poly   # Poly/ML
 make all-tests   # both
 ```
 
-**23 deterministic checks**, identical under MLton and Poly/ML.
+**62 deterministic checks**, identical under MLton and Poly/ML.
 
 > JSON integers (`Json.JInt`) carry an arbitrary-precision `IntInf.int`, so a
 > value past 2^31 (a 64-bit id, a millisecond timestamp) flows through the
